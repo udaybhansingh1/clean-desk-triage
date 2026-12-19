@@ -128,9 +128,10 @@ async function* records(blob, job) {
         let hits = Triage.emptyHits()
         let count = '', masked = 'Skipped — inconsistent column count'
         let fields = []
-        if (data.length === job.width) {
+        if (data.length <= job.width) {
           try {
             const row = Triage.processRow(job.header,data)
+            job.padding=(job.padding||0)+row.padded
             const result = job.index === null ? row : row.cells[job.index]
             fields = row.cells.map(cell=>cell.masked)
             masked = job.index === null ? fields.map((value,i)=>job.header[i]+': '+value).join('\n') : result.masked
@@ -149,7 +150,7 @@ async function* records(blob, job) {
         caught.title = Object.entries(hits).map(([key,n])=>Triage.categories[key]+' '+n).join(', ')
         const preview = tr.insertCell()
         preview.textContent = masked
-        get('batchAudit').textContent = 'Audit Log · '+Object.values(job.hits).reduce((a,b)=>a+b,0)+' redacted · '+Object.entries(job.hits).map(([key,n])=>key+': '+n).join(' · ')
+        get('batchAudit').textContent = 'Audit Log · Padded '+(job.padding||0)+' trailing empty column(s). · '+Object.values(job.hits).reduce((a,b)=>a+b,0)+' redacted · '+Object.entries(job.hits).map(([key,n])=>key+': '+n).join(' · ')
         showHits('batchHits',job.hits,'All rows')
       }
       if (job !== current) return

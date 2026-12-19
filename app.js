@@ -87,6 +87,7 @@ function run() {
   el('total').textContent = count + ' redacted'
   el('level').className = severity
   el('level').textContent = severity + ' · ' + ({P1:'Critical',P2:'High',P3:'Normal'})[severity]
+  if (result.padded) record('Padded '+result.padded+' trailing empty column(s).')
   record(count + ' sensitive ' + (count === 1 ? 'item' : 'items') + ' masked')
   record('Severity assigned to ' + severity)
   record('Pending human approval')

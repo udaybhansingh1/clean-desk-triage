@@ -73,7 +73,9 @@ const Triage = (() => {
     return {masked, count, severity, hits}
   }
   function processRow(header,data) {
-    if (data.length !== header.length) throw Error('Inconsistent column count')
+    if (data.length > header.length) throw Error('Extra columns')
+    const padded = header.length-data.length
+    data = data.concat(Array(padded).fill(''))
     const customer = data[header.findIndex(h=>headerKey(h)==='customer name')] || ''
     const cells = new Array(header.length)
     const hits = emptyHits()
@@ -85,7 +87,7 @@ const Triage = (() => {
         for (const key in hits) hits[key] += cell.hits[key]
       })
     }
-    return {cells,hits,count:Object.values(hits).reduce((a,b)=>a+b,0)}
+    return {cells,hits,padded,count:Object.values(hits).reduce((a,b)=>a+b,0)}
   }
   // Preserve original separators, quoting and newlines when masking a pasted table.
   function pastedTable(raw) {
@@ -98,7 +100,7 @@ const Triage = (() => {
     if (!known || !raw.includes('\n')) return null
     const token = sep==='\t' ? /("(?:[^"]|"")*"|[^\t\r\n]*)(\t|\r?\n|$)/y : /("(?:[^"]|"")*"|[^,\r\n]*)(,|\r?\n|$)/y
     const hits = emptyHits()
-    let header, cells=[], output='', pos=0
+    let header, cells=[], output='', pos=0, padded=0
     while (pos < raw.length || cells.length) {
       token.lastIndex = pos
       const m = token.exec(raw)
@@ -114,8 +116,9 @@ const Triage = (() => {
       else if (values.length>1 || values[0]) {
         const row = processRow(header,values)
         for (const key in hits) hits[key]+=row.hits[key]
+        padded += row.padded
         output += row.cells.map(({masked},i)=>{
-          const c=cells[i]
+          const c=cells[i] || {source:"",value:"",quoted:false}
           if (c.value===masked) return c.source
           return c.quoted ? '"'+masked.replaceAll('"','""')+'"' : masked
         }).join(sep)
@@ -123,7 +126,7 @@ const Triage = (() => {
       output+=end
       cells=[]
     }
-    return finish(output,hits)
+    return {...finish(output,hits),padded}
   }
   return {samples, process, processRow, categories, emptyHits, headerKey}
 })()
