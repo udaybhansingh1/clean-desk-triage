@@ -21,7 +21,8 @@
 <b>Try a sample</b>
 <div id="samples"></div>
 <div class="row"><label for="raw">Ticket text</label><button id="clear" data-icon="trash">Clear</button></div>
-<div class="csvActions"><input hidden type="file" id="file" accept=".csv,.tsv,text/csv,text/tab-separated-values"><button id="upload">Upload CSV / TSV</button><button id="cases">Run Built-In Edge Cases</button></div>
+<div class="csvActions"><input hidden type="file" id="file" accept=".csv,.tsv,.json,.txt,.log,.md,text/*,application/json"><button id="upload">Upload file</button><button id="cases">Run Built-In Edge Cases</button></div>
+<small>CSV, TSV, JSON, TXT, LOG or MD · Processed locally</small>
 <textarea id="raw" placeholder="Paste a support ticket here…" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
 <div id="counter"></div>
 <div id="error" role="alert"></div>
@@ -31,7 +32,7 @@
 <section>
 <h2 data-icon="shield">Masked Output <span id="total"></span></h2>
 <div class="inner" aria-live="polite">
-<div id="masked"></div>
+<span class="wrapNote" id="ticketWrap" hidden>Truncated view · Full output available</span><div id="masked"></div>
 <div id="ticketHits" class="hits"></div>
 <div class="row severity"><b>Severity</b><strong id="level"></strong></div>
 <fieldset><legend>Human Approval</legend><div id="approval">
@@ -39,21 +40,22 @@
 </div></fieldset>
 <h3 data-icon="history">Audit Log</h3>
 <ul id="log"></ul>
+<button id="plain" disabled>Download masked text</button>
 <button class="wide" id="download" data-icon="download">Download JSON Receipt</button>
 </div>
 </section>
 </div>
 <section id="batch" hidden>
-<h2>CSV / TSV redaction test <button id="closeCSV">Close</button></h2>
+<h2>File redaction <button id="closeCSV">Close</button></h2>
 <div class="inner">
 <div class="csvActions">
-<label for="column">View</label><select id="column"></select>
-<button id="stop">Stop</button><button id="next" class="primary">Next 25</button>
+<div id="fileControls"><label for="column">View</label><select id="column"></select>
+<button id="stop">Stop</button><button id="next" class="primary">Next 25</button></div>
 <button id="report">Download CSV Report</button>
 </div>
 <p role="status" id="status"></p>
 <b id="batchAudit"></b><div id="batchHits" class="hits"></div>
-<div class="scroll"><table><thead><tr><th>Row #</th><th>Caught Count</th><th>Masked Output</th></tr></thead><tbody id="rows"></tbody></table></div>
+<span class="wrapNote" id="fileWrap" hidden>Truncated view · Full output available</span><pre id="fileOutput" hidden></pre><div class="scroll" id="tableBox"><table><thead><tr><th>Row #</th><th>Caught Count</th><th>Masked Output</th></tr></thead><tbody id="rows"></tbody></table></div>
 <small>Review matches before sharing. Reports include all processed rows and may contain undetected sensitive text.</small>
 </div></section>
 <template id="offlineCSV">Case,Ticket text

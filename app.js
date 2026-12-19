@@ -24,7 +24,7 @@ function renderReview() {
     button.disabled = !result
     button.setAttribute('aria-pressed', String(button.textContent === result?.approval))
   })
-  el('download').disabled = !result
+  el('plain').disabled = el('download').disabled = !result
   el('log').replaceChildren()
   for (const entry of result?.audit || []) {
     const row = document.createElement('li')
@@ -56,6 +56,7 @@ function showHits(target, hits, scope) {
 function reset() {
   showHits('ticketHits',Triage.emptyHits(),'Ticket')
   result = null
+  el('ticketWrap').hidden=true
   el('counter').textContent = raw.value.length.toLocaleString('en-US') + ' characters'
   el('error').textContent = ''
   el('masked').textContent = 'Masked text will appear here.'
@@ -69,15 +70,15 @@ function reset() {
 function run() {
   reset()
   try {
-    result = {...Triage.process(raw.value), approval:'Pending', audit:[]}
+    result = {...Triage.process(raw.value), mode:'textarea', approval:'Pending', audit:[]}
   } catch {
-    el('error').textContent = 'Enter a valid ticket or check the table headers, quotes and column counts.'
+    el('error').textContent = 'Enter text to redact.'
     return
   }
   const {count, severity, masked} = result
   el('masked').replaceChildren()
-  for (const part of masked.split(/(\[(?:EMAIL|PHONE|TOKEN|NUMBER|ZIP|NAME|AGE|GENDER)\])/)) {
-    if (/^\[(EMAIL|PHONE|TOKEN|NUMBER|ZIP|NAME|AGE|GENDER)\]$/.test(part)) {
+  for (const part of masked.split(/(\[(?:EMAIL|PHONE|TOKEN|NUMBER|ZIP|NAME|AGE|GENDER|ADDRESS|CREDENTIAL)\])/)) {
+    if (/^\[(EMAIL|PHONE|TOKEN|NUMBER|ZIP|NAME|AGE|GENDER|ADDRESS|CREDENTIAL)\]$/.test(part)) {
       const mark = document.createElement('mark')
       mark.textContent = part
       el('masked').append(mark)
@@ -87,7 +88,8 @@ function run() {
   el('total').textContent = count + ' redacted'
   el('level').className = severity
   el('level').textContent = severity + ' · ' + ({P1:'Critical',P2:'High',P3:'Normal'})[severity]
-  if (result.padded) record('Padded '+result.padded+' trailing empty column(s).')
+  checkWrap(el('masked'),el('ticketWrap'))
+  record('Mode: textarea')
   record(count + ' sensitive ' + (count === 1 ? 'item' : 'items') + ' masked')
   record('Severity assigned to ' + severity)
   record('Pending human approval')
@@ -119,3 +121,26 @@ el('download').onclick = () => {
 }
 raw.value = Object.values(Triage.samples)[0]
 run()
+
+function saveMasked(content,mode) {
+  const a=document.createElement('a')
+  const json=mode==='json'
+  a.href=URL.createObjectURL(new Blob([content],{type:json?'application/json':'text/plain;charset=utf-8'}))
+  a.download='clean-desk-masked.'+(json?'json':'txt')
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+}
+el('plain').onclick=()=>{ if(result)saveMasked(result.masked,'text') }
+function checkWrap(box,badge) {
+  const nodes=box.id==='tableBox' ? box.querySelectorAll('td:last-child') : [box]
+  const wrapped=Array.from(nodes).some(node=>{
+    const style=getComputedStyle(node)
+    const line=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.2
+    return node.scrollHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)>line*(node.textContent.split('\n').length+0.4)
+  })
+  badge.hidden=!(wrapped||box.scrollHeight>box.clientHeight+1||box.scrollWidth>box.clientWidth+1)
+}
+window.addEventListener('resize',()=>{
+  if(result)checkWrap(el('masked'),el('ticketWrap'))
+  if(!el('batch').hidden)checkWrap(el('tableBox').hidden?el('fileOutput'):el('tableBox'),el('fileWrap'))
+})
