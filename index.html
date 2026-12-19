@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Clean Desk Triage</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="triage.js"></script><script defer src="app.js"></script>
+<script defer src="csv.js"></script>
+</head>
+<body>
+<header><div class="wrap bar"><div class="brand"><span class="logo" data-icon="shield"></span>Clean Desk Triage</div><small data-icon="lock">Local processing only</small></div></header>
+<main class="wrap">
+<h1>Ticket triage</h1>
+<p>Mask sensitive data, assess severity, and review the result.</p>
+<div class="grid">
+<section>
+<h2 data-icon="ticket">Support Ticket</h2>
+<div class="inner">
+<b>Try a sample</b>
+<div id="samples"></div>
+<div class="row"><label for="raw">Ticket text</label><button id="clear" data-icon="trash">Clear</button></div>
+<div class="csvActions"><input hidden type="file" id="file" accept=".csv,.tsv,text/csv,text/tab-separated-values"><button id="upload">Upload CSV / TSV</button><button id="cases">Run Built-In Edge Cases</button></div>
+<textarea id="raw" placeholder="Paste a support ticket here…" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+<div id="counter"></div>
+<div id="error" role="alert"></div>
+<button class="wide primary" id="run" data-icon="spark">Redact &amp; Triage</button>
+</div>
+</section>
+<section>
+<h2 data-icon="shield">Masked Output <span id="total"></span></h2>
+<div class="inner" aria-live="polite">
+<div id="masked"></div>
+<div id="ticketHits" class="hits"></div>
+<div class="row severity"><b>Severity</b><strong id="level"></strong></div>
+<fieldset><legend>Human Approval</legend><div id="approval">
+<button data-icon="clock">Pending</button><button data-icon="check">Approved</button><button data-icon="cross">Rejected</button>
+</div></fieldset>
+<h3 data-icon="history">Audit Log</h3>
+<ul id="log"></ul>
+<button class="wide" id="download" data-icon="download">Download JSON Receipt</button>
+</div>
+</section>
+</div>
+<section id="batch" hidden>
+<h2>CSV / TSV redaction test <button id="closeCSV">Close</button></h2>
+<div class="inner">
+<div class="csvActions">
+<label for="column">View</label><select id="column"></select>
+<button id="stop">Stop</button><button id="next" class="primary">Next 25</button>
+<button id="report">Download CSV Report</button>
+</div>
+<p role="status" id="status"></p>
+<b id="batchAudit"></b><div id="batchHits" class="hits"></div>
+<div class="scroll"><table><thead><tr><th>Row #</th><th>Caught Count</th><th>Masked Output</th></tr></thead><tbody id="rows"></tbody></table></div>
+<small>Review matches before sharing. Reports include all processed rows and may contain undetected sensitive text.</small>
+</div></section>
+<template id="offlineCSV">Case,Ticket text
+Alias,"Contact me, please: alex+desk@example.org"
+Phone,"Call +1 (202) 555-0187 today"
+Multiline,"Login loop
+Email sam@example.com or call 202-555-0101"
+Quoted,"They said ""retry"" with API key: sk_test_Example123"
+Card,Card 4111 1111 1111 1111
+Identifier,Account ID 123456789012
+Negative,Payment error 503
+Blank,
+Formula,=1+1
+</template>
+</main>
+</body></html>

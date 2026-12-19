@@ -1,0 +1,11 @@
+Case,Ticket text
+Alias,"Contact me, please: alex+desk@example.org"
+Phone,"Call +1 (202) 555-0187 today"
+Multiline,"Login loop
+Email sam@example.com or call 202-555-0101"
+Quoted,"They said ""retry"" with API key: sk_test_Example123"
+Card,Card 4111 1111 1111 1111
+Identifier,Account ID 123456789012
+Negative,Payment error 503
+Blank,
+Formula,=1+1

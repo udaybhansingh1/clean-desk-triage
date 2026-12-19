@@ -1,0 +1,6 @@
+const assert = require('node:assert/strict')
+const {process:mask,processRow} = require('./triage')
+assert.equal(mask('Contact at demo@example.org').masked,'Contact at [EMAIL]')
+assert.equal(mask('Outage').severity,'P1')
+assert.equal(mask('Login error').severity,'P2')
+assert.equal(mask('Refund').severity,'P3')

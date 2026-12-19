@@ -1,0 +1,13 @@
+# Private inputs and generated reports
+customer_support_tickets.csv
+*.csv
+!edge-cases.csv
+*.tsv
+*.log
+clean-desk-receipt*.json
+clean-desk-masked*.json
+clean-desk-masked*.txt
+.env
+.env.*
+.DS_Store
+node_modules/
