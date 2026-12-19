@@ -13,6 +13,7 @@ const Triage = (() => {
     AGE:'Age', GENDER:'Gender', ZIP:'Postal / ZIP', TOKEN:'Tokens / Keys', NUMBER:'Cards / IDs'
   }
   const emptyHits = () => Object.fromEntries(Object.keys(categories).map(key=>[key,0]))
+  const protectedText = /(?<!\d)(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:[ T]\d{2}:\d{2}:\d{2})?|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})(?!\d)|\bv\d+(?:\.\d+){1,}\b|(?<!\d)\d+(?:\.\d+)?[ \t]*%|\b(?:HTTP(?: error)?|error|status|code)[ :]*(?:503|500|404)\b/gi
   const privateFields = new Map([['customer name','NAME'],['customer email','EMAIL'],['customer age','AGE'],['customer gender','GENDER']])
   const keep = new Set(['ticket id','product purchased','date of purchase','ticket type','ticket subject','ticket status','ticket priority','ticket channel','first response time','time to resolution','customer satisfaction rating'])
   const headerKey = text => text.trim().toLowerCase().replace(/[_ -]+/g,' ')
@@ -48,8 +49,11 @@ const Triage = (() => {
       masked = masked.replace(/(\b(?:[Cc]ontact|[Hh]ello|[Hh]i|[Hh]ey|[Dd]ear)[ \t]+)(\p{Lu}\p{Ll}+(?:[ '-]\p{Lu}\p{Ll}+){0,2})(?![\p{L}\d])/gu,
         (match,cue,value)=>/\b(?:Support|Billing|Customer|Service|Team|Help|Desk|Sales|There|Us|Admin)\b/.test(value) ? match : cue+hit('NAME'))
       const postal = /\b(?:address|billing|zip(?: code)?|postal(?: code)?|postcode)\b/i
-      masked = masked.replace(/\+?\(?\d(?:[ ().\t-]*\d){6,}|\b\d{4,6}\b/g,(value,index)=>{
-          const before = masked.slice(Math.max(0,index-120),index)
+      // Split around dates so adjacent phone numbers are evaluated separately.
+      masked = masked.split(new RegExp('('+protectedText.source+')','gi')).map((part,i)=>{
+        if (i%2) return part
+        return part.replace(/\+?\(?\d(?:[ ().\t-]*\d){6,}|\b\d{4,6}\b/g,(value,index)=>{
+          const before = part.slice(Math.max(0,index-120),index)
           const digits = value.replace(/\D/g,'').length
           const id = /\b(?:id|card|account|order|identifier|ssn)\b/i.test(field) ||
             /\b(?:id|card|account|order|identifier|ssn)(?: number)?\s*[:#-]?\s*$/i.test(before)
@@ -58,7 +62,7 @@ const Triage = (() => {
           if (digits < 7 && !(id && /\b(?:account|card)\b/i.test(field+' '+before))) return value
           return hit(id || digits > 15 || (digits >= 13 && !value.startsWith('+') && !/phone|mobile|tel/i.test(field+' '+before.slice(-12))) ? 'NUMBER':'PHONE')
         })
-
+      }).join('')
     }
     return finish(masked,hits)
   }
