@@ -45,4 +45,6 @@ node fixtures/verify.js
 
 ## Live demo
 
-Deployment is pending. Download or clone the repository and open `index.html` locally. No installation is needed to use the app.
+[Open Clean Desk Triage on GitHub Pages](https://udaybhansingh1.github.io/clean-desk-triage/) and try **Billing Outage** with the built-in sample data.
+
+To use it offline, download or clone the repository and open `index.html` locally. No installation is needed.
