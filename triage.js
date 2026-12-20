@@ -36,6 +36,10 @@ const Triage = (() => {
     const hit = key => { hits[key]++; return '['+key+']' }
     if (!raw.trim()) return finish(raw,hits)
     const kind = force || category(column)
+    if (kind==='TOKEN' && /^(?:\s*Authorization:\s*)?\s*Bearer\s+/i.test(raw)) {
+      return finish(raw.replace(/^((?:\s*Authorization:\s*)?\s*Bearer\s+)([\s\S]*?)(\s*)$/i,
+        (_,label,value,end)=>label+(!value||value==='[TOKEN]'?value:hit('TOKEN'))+end),hits)
+    }
     // A fully sensitive field is replaced as one unit. Other fields always get a content scan.
     return finish(kind ? hit(kind) : maskText(raw,customer,headerKey(column),hit),hits)
   }
@@ -47,7 +51,7 @@ const Triage = (() => {
       (_,prefix,value)=>prefix+hit(/pass|pwd/i.test(prefix)?'CREDENTIAL':'TOKEN'))
     text=text.replace(/(\b(?:password|passwd|pwd|passphrase|credentials?|username|user_name|client_secret|api[_ -]?key|api[_ -]?token|access[_ -]?token|auth[_ -]?token|secret|token|session[_ -]?id|authorization)["']?[ \t]*[:=][ \t]*(?:(?:Bearer|Basic)[ \t]+)?)("[^"\r\n]*"|'[^'\r\n]*'|[^\s"',;<>}\]]+)/gi,
       (_,label,value,index,source)=>{
-        if (value==='[TOKEN'||value==='[CREDENTIAL') return _
+        if (value==='[TOKEN'||value==='[CREDENTIAL'||/^(?:Bearer|Basic)$/i.test(value)) return _
         const quote=/^['"]/.test(value)?value[0]:''
         if (!value.replace(/^["']|["']$/g,'').trim() || /^(?:go|click|navigate|visit|sign|log|follow|please|use|enter|reset|open|select|change|head|proceed|access|refer)$/i.test(value) && /password|passwd|pwd/i.test(label) && /\b(?:reset|change|forgot|recover|update)\b/i.test(source.slice(Math.max(0,index-55),index))) return _
         const end=!quote && value.endsWith('.')?'.':''
@@ -63,8 +67,12 @@ const Triage = (() => {
     // Match credential values independently of the label or URL path.
     text = text.replace(/(\/(?:api\/)?(?:tokens?|api[-_]?keys?)\/)([\w%+.-]*[\w%+-])/gi,
       (_,prefix)=>prefix+hit('TOKEN'))
-    text = text.replace(/(\b(?:Bearer[ \t]+|(?:api[ _-]?(?:key|token)|access[ _-]?token|secret|token|authorization)["']?[ \t]*(?:[:=]|is\b)[ \t]*["']?(?:Bearer[ \t]+)?)|[?&](?:key|access_token|api_key)=)([\w+/%=.-]*[\w+=%-])/gi,
-      (all,prefix,value)=> /^(?:is|the|name|value|invalid|missing|expired|not|for|a|an|undefined|null|false|true)$/i.test(value) ? all : prefix+hit('TOKEN'))
+    // Assignment values have already been masked. Only consume standalone bearer values.
+    text = text.replace(/(\bBearer[ \t]+)([\w+/%=.-]*[\w+=%-])/gi,
+      (_,prefix)=>prefix+hit('TOKEN'))
+    // In prose, "the API key is important" is not an assignment.
+    text = text.replace(/(\b(?:api[ _-]?key|token|secret)[ \t]+is[ \t]+)(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{12,}\b/gi,
+      (_,prefix)=>prefix+hit('TOKEN'))
     text = text.replace(/\b(?:(?:sk|pk|rk|ghp|github_pat|glpat|xox[baprs])[_-][\w.-]{5,}|(?:api|tok|key|secret|token)[_-](?=[\w-]*\d)[\w-]{8,}|AKIA[A-Z0-9]{16}|eyJ[\w-]+\.[\w-]+\.[\w-]+)\b/gi,()=>hit('TOKEN'))
     // Keep malformed social handles and template variables out of email matches.
     text = text.replace(/(?<![\w.+-])[\p{L}\d_][\p{L}\d._%+'-]{0,127}@[\p{L}\d-]+(?:\.[\p{L}\d-]+)*(?![\w-])/gu,
@@ -102,12 +110,31 @@ const Triage = (() => {
       i%2 ? part : maskNumbers(part,field,hit)).join('')
   }
 
+  function passesLuhn(digits) {
+    if (/^(\d)\1+$/.test(digits)) return false
+    let sum=0, double=false
+    for (let i=digits.length-1;i>=0;i--) {
+      let digit=Number(digits[i])
+      if (double) digit*=2
+      sum+=digit>9 ? digit-9 : digit
+      double=!double
+    }
+    return sum%10===0
+  }
+
   function maskNumbers(part,field,hit) {
     const postal = /\b(?:address|billing|zip|postal|postcode)\b/i
     // Explicit account labels can introduce grouped identifiers.
     part = part.replace(/(\b(?:account|acct|card)(?: (?:id|number|no\.?))?(?: is)?[ \t:#=-]+)(\d{2,6}(?:[ -]\d{2,6}){1,5})(?![\d-])/gi,
       (all,label,value)=>value.replace(/\D/g,'').length>=7 ? label+hit('NUMBER') : all)
-    const numbers = /(?<![\w$])\d{4}[ -]\d{6}[ -]\d{5}(?!\d)|(?<![\w$])\(\d{3}\) \d{3}-\d{2,4}(?!\d)|(?<![\w$])\d{4}[ -]\d{3}[ -]\d{3}(?!\d)|(?<![\w$])(?:\+?1[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]*\d{3}[ .-]*\d{4}(?!\d)|(?<![\w$])\+\d{1,3}(?:[ ()-]*\d){7,14}(?!\d)|(?<![\w$])(?:\d{4}[ -]){3}\d{4}(?!\d)|(?<![\w$])\d{5}-\d{4}(?!\d)|(?<![\w$])\d{4,19}\b/g
+    // Check the entire grouped candidate before a phone rule can consume a prefix.
+    part=part.replace(/(?<![\w$])(?<!\d[ -])\d(?:[ -]?\d){12,18}(?!\w|[ -]\d)/g,(value,index)=>{
+      if (!/[ -]/.test(value)) return value
+      const digits=value.replace(/[ -]/g,'')
+      const fourGroups=/^\d{4}(?:[ -]\d{4}){3}$/.test(value)
+      return passesLuhn(digits)||fourGroups ? hit('NUMBER') : value
+    })
+    const numbers = /(?<![\w$])\(\d{3}\) \d{3}-\d{2,4}(?!\d)|(?<![\w$])\d{4}[ -]\d{3}[ -]\d{3}(?!\d)|(?<![\w$])(?:\+?1[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]*\d{3}[ .-]*\d{4}(?!\d)|(?<![\w$])\+\d{1,3}(?:[ ()-]*\d){7,14}(?!\d)|(?<![\w$])\d{5}-\d{4}(?!\d)|(?<![\w$])\d{4,19}\b/g
     return part.replace(numbers,(value,index)=>{
       const before=part.slice(Math.max(0,index-125),index)
       const after=part.slice(index+value.length,index+value.length+16)
@@ -122,9 +149,7 @@ const Triage = (() => {
       if (/(?:https?:\/\/|www\.)\S*$/i.test(context)||/(?:product|model|serial|file|version|order|ticket|item|price|code|id|number of|build|sku)[ "#:_=-]*(?:number|id|code|no\.?)?[ "#:_=-]*$/i.test(before)&&!phone) return value
       if (/\d\.?$/.test(before)||/^\.\d|^\w|^%/.test(after)) return value
       if (digits.length>=13 && digits.length<=19 && !value.startsWith('+') && !phone) {
-        // Luhn validation for unlabeled card candidates.
-        const sum=[...digits].reverse().reduce((s,d,i)=>s+(i%2?(+d*2>9?+d*2-9:+d*2):+d),0)
-        if (sum%10===0 && !/^(\d)\1+$/.test(digits)) return hit('NUMBER')
+        if (passesLuhn(digits)) return hit('NUMBER')
       }
       if (/^\d{8,11}$/.test(value) && before.endsWith('(') && after.startsWith(')')) return hit('PHONE')
       if (/^\(\d{3}\) \d{3}-\d{2,4}$/.test(value)) return hit('PHONE')

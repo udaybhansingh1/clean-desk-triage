@@ -94,3 +94,36 @@ assert.equal(json.masked,'{"list":[{"passWord":"[CREDENTIAL]","email":"[EMAIL]",
 assert.equal(T.documentText('{"password":"abc"','json').mode,'text')
 assert.equal(T.documentText('{"password":"abc"','json').masked,'{"password":"[CREDENTIAL]"')
 console.log('Independent input paths and adaptive field tests passed')
+
+for (const secret of ['abc123','sk_test_Example123','eyJabc.def.ghi','test+secret/=']) {
+  const result=mask('Authorization: Bearer '+secret)
+  assert.equal(result.masked,'Authorization: Bearer [TOKEN]')
+  assert.equal(result.count,1)
+  assert.equal(result.hits.TOKEN,1)
+  assert.equal(mask(result.masked).masked,result.masked)
+}
+assert.equal(mask('Bearer abc123').masked,'Bearer [TOKEN]')
+assert.equal(mask('api_key=demo token=xyz').masked,'api_key=[TOKEN] token=[TOKEN]')
+assert.equal(T.documentText('{"Authorization":"Bearer abc123"}','json').masked,'{"Authorization":"Bearer [TOKEN]"}')
+for(const prose of ['Press the key to continue.', 'The API key is important.', 'The token is expired.', 'Authorization: Bearer']) {
+  assert.equal(mask(prose).masked,prose)
+}
+for (const candidate of ['4543 5643 2345 4444','4543-5643-2345-4444','3782 822463 10005','4222-2222-2222-2']) {
+  const result=mask('hey '+candidate)
+  assert.equal(result.masked,'hey [NUMBER]')
+  assert.equal(result.hits.NUMBER,1)
+}
+for(let length=13;length<=19;length++){
+  const prefix='4'+'1'.repeat(length-2)
+  const grouped=d=> (prefix+d).match(/.{1,4}/g).join('-')
+  const matches=Array.from({length:10},(_,d)=>{
+    const out=mask(grouped(d))
+    assert.equal(out.masked,out.hits.NUMBER?'[NUMBER]':grouped(d))
+    return out.hits.NUMBER
+  })
+  assert.equal(matches.reduce((a,b)=>a+b),length===16?10:1)
+}
+const protectedLine='HTTP 503 on 2021-03-22 12:34:56 with v2.4.1'
+assert.equal(mask(protectedLine).masked,protectedLine)
+assert.equal(mask('3782 822463 10006').masked,'3782 822463 10006')
+console.log('Bearer, prose and grouped payment number regressions passed')
