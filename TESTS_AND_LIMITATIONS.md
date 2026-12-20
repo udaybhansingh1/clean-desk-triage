@@ -1,56 +1,77 @@
 # Tests and limitations
 
-## How to reproduce the checks
+Open `index.html` and start with case 1. Each **Paste** example goes into the ticket box. Click **Redact & Triage**, then compare **Masked Output** and the **Audit Log**. Clear the box between cases. For **Upload** examples, save the block as UTF-8 text with the specified extension and choose **Upload file**.
 
-Open the repository’s `index.html` in a modern browser. All examples below are synthetic. Use one input per run so the counts are easy to check.
+These examples recreate the original test runs. The billing sample, dummy token, card-like number, dates and broken wording are intentional. The dataset row uses a fictional identity. Example-domain emails and test phone numbers replace contact details where needed. The tabs and broken link are part of the tests. Use fake data only.
 
-- **Paste** means clear the ticket box, paste the input and click **Redact & Triage**. Compare **Masked Output**, the redacted pill and the **Audit Log**. To verify the export, choose **Download JSON Receipt** and inspect `masked`, `hits`, `mode`, `severity`, `approval` and `audit`.
-- **Upload** means save the example as UTF-8 under the indicated extension, click **Upload file** and keep **All columns** for tables. Check the file panel’s audit summary and download the result. A later paste must still use textarea mode.
+## 1. Billing outage
 
-The observations below come from local Chrome checks and synthetic Node assertions. The expected behavior describes the intended result, including where the observed result falls short.
-
-## 1. Pasted ticket and review
-
-**Input** — Paste the following ticket.
+**Paste** the original demo ticket.
 
 ```text
-Contact Maya at maya@example.org or 202-555-0142. Login loop.
+Checkout is down for all customers. Every payment attempt returns a 503 error.
+Contact Maya at maya@example.com or +1 (202) 555-0142.
+API key: sk_test_7f9aX2pQ84mN
+Account ID: 837491026451
 ```
 
-**Expected behavior** — Mask the contact name, email and phone. Suggest P2 for the login problem.
+**Expected** — Hide the five sensitive values and keep the error code. The outage affects everyone, so the suggested priority should be P1.
 
-**Observed result** — Three hits and P2. The output was `Contact [NAME] at [EMAIL] or [PHONE]. Login loop.` The receipt stores the masked ticket. A new run starts Pending.
-
-## 2. Pasted text with uneven columns
-
-**Input** — Paste these lines, including the tabs. Repeat after uploading the file in case 3.
+**Observed** — Five replacements and P1. Here is the masked ticket.
 
 ```text
-name	email
-Alex	a@example.org	extra
+Checkout is down for all customers. Every payment attempt returns a 503 error.
+Contact [NAME] at [EMAIL] or [PHONE].
+API key: [TOKEN]
+Account ID: [NUMBER]
 ```
 
-**Expected behavior** — Accept both lines without applying any uploaded header list.
+Choose **Approved**, then **Download JSON Receipt**. Compare `masked` with the output above. Check `mode`, `severity`, `approval`, `hits` and `audit`. Edit the input and confirm that the old decision clears. Run it again to start a new review in Pending.
 
-**Observed result** — The email became `[EMAIL]`. The bare name and extra field remained. Textarea mode does not infer that Alex is a name from the header above it. Use a table upload for column-level masking.
+## 2. One ticket, two inputs
 
-## 3. Adaptive CSV upload
+Copy this entire block, including the header. It recreates a row copied from a 17-column spreadsheet. The final two empty fields are missing. The description spans several lines.
 
-**Input** — Upload as `review.csv`. Keep the newline inside the quoted note.
+```text
+Ticket ID	Customer Name	Customer Email	Customer Age	Customer Gender	Product Purchased	Date of Purchase	Ticket Type	Ticket Subject	Ticket Description	Ticket Status	Resolution	Ticket Priority	Ticket Channel	First Response Time	Time to Resolution	Customer Satisfaction Rating
+1	Maya Example	maya@example.org	32	Other	GoPro Hero	2021-03-22	Technical issue	Product setup	"I'm having an issue with the {product_purchased}. Please assist.
+Your billing zip code is: 71701. Phone is 2025550142
+We appreciate that you have requested a website address.
+Please double check your email address. I've tried troubleshooting steps mentioned in the user manual, but the issue persists.
+"	Pending Customer Response		Critical	Social media	2023-06-01 12:15:36
+```
 
-```csv
+### A. Paste the block directly
+
+**Expected** — Run a content scan without rejecting the uneven row.
+
+**Observed** — Three hits. The email, ZIP and phone became `[EMAIL]`, `[ZIP]` and `[PHONE]`. The name, age and gender remained visible. The text box does not use the first line as column labels.
+
+### B. Upload the same block as `ticket.tsv`
+
+**Expected** — Keep the description in one cell. Restore the two missing trailing fields. Use the headers to mask the customer details.
+
+**Observed** — One data row, six replacements and two padded cells. The extra masks were `[NAME]`, `[AGE]` and `[GENDER]`. The blank Resolution stayed blank. Both `2021-03-22` and `2023-06-01 12:15:36` survived.
+
+Check the file audit for `Padded 2 trailing empty column(s).` If your editor replaces tabs with spaces, try the [smaller fixture](fixtures/edge-cases.sample.txt) saved as `.tsv`. Padding can restore missing values at the end. It cannot tell which separator was lost in the middle.
+
+## 3. A different CSV layout
+
+**Upload** as `review.csv`. Keep the line break inside the quotes.
+
+```text
 ownerName,apiKey,note
 Ada,demo,"HTTP 503
 a@example.org"
 ```
 
-**Expected behavior** — One data row. Infer the name and token columns from the file and scan the note.
+**Expected** — Use this file’s headers. Scan the note even though its name gives no hint that it contains an email.
 
-**Observed result** — The report contained `[NAME]`, `[TOKEN]` and a single note containing `HTTP 503` followed by a newline and `[EMAIL]`. Changing the preview column restarts processing. Export retains all columns.
+**Observed** — One row. The first two fields became `[NAME]` and `[TOKEN]`. The note kept `HTTP 503` and the newline, followed by `[EMAIL]`.
 
-## 4. Adaptive TSV upload
+## 4. The same layout with tabs
 
-**Input** — Upload as `review.tsv` using literal tabs between fields.
+**Upload** as `review.tsv`.
 
 ```text
 ownerName	apiKey	note
@@ -58,133 +79,190 @@ Ada	demo	"HTTP 503
 a@example.org"
 ```
 
-**Expected behavior** — Apply the same rules as case 3 without requiring a customer-ticket schema.
+**Expected and observed** — The same three masks as case 3. The audit shows `csv` mode and identifies TSV. The format changes how the file is read, not what the values mean.
 
-**Observed result** — One logical row with the same three replacements as CSV. The audit mode is `csv` with a TSV format note.
+Now paste this into the ticket box.
 
-## 5. Missing trailing tabs and quoted text
+```text
+name	email
+Alex	a@example.org	extra
+```
 
-**Input** — Save a copy of [the synthetic sample](fixtures/edge-cases.sample.txt) with a `.tsv` extension and upload it. The file contains 17 headers, 15 supplied values, an embedded tab, escaped quotes and a multiline description.
+**Expected and observed** — No column-count error. Only the email is masked. The prior upload has no effect on this paste.
 
-**Expected behavior** — Preserve the quoted content and add two trailing empty fields.
+## 5. Secrets inside a link
 
-**Observed result** — The fixture check produced 17 cells with two final blanks. The date and timestamp survived. The description’s name, email and phone were masked. The upload audit reports the number of padded columns. Missing delimiters in the middle of a row cannot be reconstructed reliably.
+**Paste** each URL separately as text. There is no need to open the links.
 
-## 6. URL query secrets
+```text
+https://app.example.com/invite?token=abc123
+```
 
-**Input** — Paste as text. There is no need to visit the URL.
+**Expected and observed** — One token hit. The first link becomes `https://app.example.com/invite?token=[TOKEN]`.
 
 ```text
 https://example.org/path?token=demo&key=abc&session=xyz&auth=ok&page=2
 ```
 
-**Expected behavior** — Replace four sensitive values while retaining names, separators and the page parameter.
-
-**Observed result** — Four token hits. The masked URL appears below.
+**Expected and observed** — Four hits. The parameter names and page number survive.
 
 ```text
 https://example.org/path?token=[TOKEN]&key=[TOKEN]&session=[TOKEN]&auth=[TOKEN]&page=2
 ```
 
-## 7. Authorization header
+## 6. Bearer headers and ordinary words
 
-**Input** — Paste `Authorization: Bearer demo123`.
+**Paste** the original header.
 
-**Expected behavior** — Retain the scheme and replace only its value.
+```text
+Authorization: Bearer xyz
+```
 
-**Observed result** — `Authorization: Bearer [TOKEN]` with one token hit. The previous implementation masked Bearer a second time. Reprocessing this output leaves the placeholder intact.
+**Expected and observed** — `Authorization: Bearer [TOKEN]` with one hit. An earlier rule also masked the word `Bearer`. That made it harder to tell which authentication method the ticket described.
 
-## 8. Ordinary keywords and explicit assignments
+Try these two controls separately.
 
-| Input to paste | Expected behavior | Observed result / nuance |
+| Input | Expected | Observed |
 | --- | --- | --- |
-| `The API key is important. Press the key to continue.` | Preserve prose. | Unchanged, zero hits. |
-| `api_key=demo token=xyz` | Mask both assigned values. | `api_key=[TOKEN] token=[TOKEN]`, two hits. |
+| `The API key is important. Press the key to continue.` | Leave ordinary prose alone. | Unchanged, zero hits. |
+| `api_key=demo token=xyz` | Mask both assigned values. | `api_key=[TOKEN] token=[TOKEN]` |
 
-A table column explicitly named `key` still signals a sensitive field. In prose the same word is insufficient on its own.
+## 7. A number with and without a label
 
-## 9. Unlabelled payment-like numbers
+**Paste** each line in a separate run.
 
-Paste each line separately. These synthetic check-digit examples exercise every supported length. The intended output for each is exactly one `[NUMBER]` with no trailing digits.
+```text
+hey 4543 5643 2345 4444
+card 4543 5643 2345 4444
+```
 
-| Digits | Input | Expected behavior | Observed result |
+**Expected and observed** — The first returns `hey [NUMBER]` and the second returns `card [NUMBER]`. An earlier version missed the first one.
+
+This example fails the **Luhn checksum**, a calculation that can catch digit errors. The app also masks four groups of four digits because a mistyped card number can still be sensitive. This fallback can hide a harmless reference number too.
+
+## 8. Card lengths and incomplete masks
+
+Paste each value separately. Check the last few digits carefully. A previous bug masked the first 16 digits and left the rest visible.
+
+| Digits | Input | Expected | Observed |
 | --- | --- | --- | --- |
-| 13 | `4111-1111-1111-9` | Mask the complete value. | `[NUMBER]`, one hit. |
-| 14 | `4111 1111 1111 14` | Mask the complete value. | `[NUMBER]`, one hit. |
-| 15 | `4111-1111-1111-116` | Mask the complete value. | `[NUMBER]`, one hit. |
-| 16 | `4111 1111 1111 1111` | Mask the complete value. | `[NUMBER]`, one hit. |
-| 17 | `4111-1111-1111-1111-3` | Mask the complete value. | `[NUMBER]`, one hit. |
-| 18 | `4111 1111 1111 1111 18` | Mask the complete value. | `[NUMBER]`, one hit. |
-| 19 | `4111-1111-1111-1111-110` | Mask the complete value. | `[NUMBER]`, one hit. |
+| 13 | `4111-1111-1111-9` | Mask all digits. | `[NUMBER]`, one hit. |
+| 14 | `4111 1111 1111 14` | Mask all digits. | `[NUMBER]`, one hit. |
+| 15 | `4111-1111-1111-116` | Mask all digits. | `[NUMBER]`, one hit. |
+| 16 | `4111 1111 1111 1111` | Mask all digits. | `[NUMBER]`, one hit. |
+| 17 | `4111-1111-1111-1111-3` | Mask all digits. | `[NUMBER]`, one hit. |
+| 18 | `4111 1111 1111 1111 18` | Mask all digits. | `[NUMBER]`, one hit. |
+| 19 | `4111-1111-1111-1111-110` | Mask all digits. | `[NUMBER]`, one hit. |
 
-## 10. Four-group fallback
+**Negative control** — Paste `3782 822463 10006`. It fails the checksum and falls outside the four-group fallback. It remained visible as expected. Passing Luhn does not prove that a card exists.
 
-**Input** — Paste `hey 4543 5643 2345 4444`.
+## 9. Dates, error codes and versions
 
-**Expected behavior** — Mask the complete four-by-four sequence even though its Luhn checksum fails.
+**Paste** this allowlist check.
 
-**Observed result** — `hey [NUMBER]`. This deliberate fallback favors privacy. A harmless identifier with the same grouping can also be masked.
+```text
+Confirm 2021-03-22 and 2023-06-01 12:15:36, HTTP 503, 500, 404, v2.4.1, order 10492 and 99.5% stay intact.
+```
 
-## 11. Invalid checksum outside the fallback
+**Expected and observed** — Zero hits. The ISO date, timestamp, HTTP codes, version, order number and percentage all stayed readable. The allowlist protects details that help someone diagnose the problem.
 
-**Input** — Paste `3782 822463 10006`.
+## 10. A broken link next to a list of field names
 
-**Expected behavior** — Leave this unlabelled, invalid-checksum example alone.
+**Paste** this block exactly as written. The repeated URL and clipped words are intentional.
 
-**Observed result** — Unchanged, zero hits. Explicit payment or account labels can trigger different rules. Luhn checks digit consistency and cannot establish ownership or account validity.
+```text
+https://app.example.com/invite?token=abc123](https://app.example.com/invite?token=abc123
+Authorization: Bearer xyz tomatically. For CSV/TSV, adapt to that file's own headers (masking any column whose name clearly signals PII like name/email/phone/age/gender/address/ssn/token/key, while still scanning all cells for inline PII/secrets). For JSON/TXT/LOG/MD, parse safely (or fall back to raw text) without requiri
+```
 
-## 12–15. Allowlist controls
+**Expected** — Hide the two URL values and the Bearer value. Keep the rest readable.
 
-Paste each input separately. Check that the literal text is present in the result and the phone count is zero.
+**Observed** — The hit count was three, but the matches were wrong. The scanner treated the two joined URLs as one value. It then mistook the word `key` after `/token/` for a secret. The Bearer line kept the correct label.
 
-| Case | Input | Expected behavior | Observed result |
+```text
+https://app.example.com/invite?token=[TOKEN]
+Authorization: Bearer [TOKEN] tomatically. For CSV/TSV, adapt to that file's own headers (masking any column whose name clearly signals PII like name/email/phone/age/gender/address/ssn/token/[TOKEN], while still scanning all cells for inline PII/secrets). For JSON/TXT/LOG/MD, parse safely (or fall back to raw text) without requiri
+```
+
+This is why a matching count alone cannot prove a test passed.
+
+## 11. The mixed paste
+
+**Paste** the entire block at once. It combines the outage, broken link, unlabelled card, partial header and stray contact details from the original stress test.
+
+```text
+Checkout is down for all customers. Every payment attempt returns a 503 error.
+Contact Maya at maya@example.com or +1 (202) 555-0142.
+API key: sk_test_7f9aX2pQ84mN
+Account ID: 837491026451
+https://app.example.com/invite?token=abc123](https://app.example.com/invite?token=abc123
+hey 4543 5643 2345 4444 ization: bearer xyz tomatically. For CSV/TSV, adapt to that file's own 2025550143 heaPII/secrets). For JSON/TXT/LOG/MD, parse safely (or fall sd fh@example.org back to raw text) without requiri 2025550144 Confirm 2021-03-22 and v2.4.1 stay intact
+```
+
+**Expected** — Keep the outage, error code, date and version readable. Remove sensitive values without losing surrounding text.
+
+**Observed** — P1 and 11 hits. The audit counted one name, two emails, three phones, three tokens and two numbers. The joined URL still lost its second half. Compare the actual result below.
+
+```text
+Checkout is down for all customers. Every payment attempt returns a 503 error.
+Contact [NAME] at [EMAIL] or [PHONE].
+API key: [TOKEN]
+Account ID: [NUMBER]
+https://app.example.com/invite?token=[TOKEN]
+hey [NUMBER] ization: bearer [TOKEN] tomatically. For CSV/TSV, adapt to that file's own [PHONE] heaPII/secrets). For JSON/TXT/LOG/MD, parse safely (or fall sd [EMAIL] back to raw text) without requiri [PHONE] Confirm 2021-03-22 and v2.4.1 stay intact
+```
+
+## 12. Two failure modes to watch for
+
+**Paste** each example separately.
+
+```text
+token=demo|keep=this
+```
+
+**Expected** — Keep the field after the pipe. **Observed** — `token=[TOKEN]`. The match swallowed the next field. This is over-matching, so the missing text is also absent from the receipt.
+
+```text
+password="broken value with spaces
+```
+
+**Expected** — Conceal the password. **Observed** — The missing closing quote left the value visible with zero hits. Correct the input and check it again before sharing.
+
+## 13. JSON and text files
+
+Save each input as a separate file and upload it.
+
+| Filename | Input | Expected | Observed |
 | --- | --- | --- | --- |
-| 12. ISO date | `2021-03-22` | Preserve the date. | Unchanged, zero hits. |
-| 13. Timestamp | `2021-03-22 12:34:56` | Preserve date, space and time. | Unchanged, zero hits. |
-| 14. HTTP status | `HTTP 503` | Keep the status readable. | Unchanged, zero hits. |
-| 15. Version | `v2.4.1` | Preserve version punctuation. | Unchanged, zero hits. |
+| `sample.json` | `{"inner":[{"address":"test","phone":"555","body":"a@example.org"}]}` | Check nested fields and scan the body. | `[ADDRESS]`, `[PHONE]`, `[EMAIL]` |
+| `broken.json` | `{"password":"abc"` | Fall back to text. | The audit flagged invalid JSON. The quoted password became `[CREDENTIAL]`. |
+| `sample.txt`, `sample.log`, `sample.md` | `password=xyz` | Scan the text directly. | Each download contained `password=[CREDENTIAL]`. |
 
-## 16. Malformed or garbled paste
+For a broken CSV, upload the following as `broken.csv`.
 
-### 16a. Over-matching across a missing separator
+```text
+Name,Data
+"oops,test@example.org
+```
 
-**Input** — Paste `token=demo|keep=this`.
+**Expected and observed** — The app scanned the file as plain text and masked the email. A fallback loses the extra protection that a valid header would provide.
 
-**Expected behavior** — If the pipe separates fields, only the secret should be hidden.
+## 14. Long output and batches
 
-**Observed result** — `token=[TOKEN]`. The matcher consumed the adjacent field. This is apparent clipping caused by an overly broad match. The lost text will also be absent from the masked receipt.
+**Input** — Paste a long note ending with `the_end a@example.org`. For the table check, make 27 copies of the data row in case 3 under one header.
 
-### 16b. Incomplete quoted credential
+**Expected and observed** — The text download ends with `the_end [EMAIL]`. A wrapped display can still contain the full result. This differs from the lost text in case 12.
 
-**Input** — Paste `password="broken value with spaces` with no closing quote.
-
-**Expected behavior** — A reviewer would want the credential concealed.
-
-**Observed result** — The text remained visible with zero hits. Repair the quoting or remove the sensitive value manually before sharing. A zero count is insufficient evidence of safety.
-
-## 17. Long output and batch boundaries
-
-**Input** — Paste a long synthetic note ending in `the_end a@example.org`. For a file check, upload 27 synthetic rows based on case 3.
-
-**Expected behavior** — Preserve the end of the note and provide an explicit way to process the remaining rows.
-
-**Observed result** — Chrome retained the final marker and masked email in the download. The wrap warning describes the display. It does not imply that the exported string was sliced. The table initially processed 25 records. **Next 25** completed the remaining two. A download taken before completion includes only processed rows.
-
-## 18. Structured and plain-text files
-
-| Input to upload | Expected behavior | Observed result / nuance |
-| --- | --- | --- |
-| `sample.json` containing `{"inner":[{"address":"test","phone":"555","body":"a@example.org"}]}` | Use nested labels and scan the body. | Values became `[ADDRESS]`, `[PHONE]` and `[EMAIL]`. |
-| `broken.json` containing `{"password":"abc"` | Fall back without losing the input. | Text mode reported invalid JSON and masked the quoted password. Schema protection was unavailable. |
-| `broken.csv` containing a header `Name,Data` and the next line `"oops,test@example.org` | Retain the malformed record for review. | Text fallback kept the first fragment and masked the email. |
-| `sample.txt`, `sample.log` and `sample.md`, each containing `password=xyz` | Treat content as plain text. | Each download contained `password=[CREDENTIAL]`. |
+The table stops at 25 rows. **Next 25** processes the last two. A report saved before that point contains only the rows already processed. Changing the preview column restarts the run. The report includes all columns.
 
 ## Limitations & Scope Boundary
 
-**Context determines sensitivity.** A token-shaped value might be a session credential or a public reference. A person’s name may also be a product name. Whether an identifier is safe depends on who can link it to other records and which fields the recipient needs. The severity classifier uses keywords and can misread negation.
+**Context changes what counts as sensitive.** A reference number might be public in one system and identify a customer in another. A name can also be a product. A false positive hides useful information. A false negative exposes information that should have been private.
 
-**Static rules have diminishing returns.** Delimiters, encodings, languages, quoting and damaged input can combine in arbitrarily many ways. Broadening a pattern can catch more secrets while destroying useful neighboring text. Narrowing it can expose a malformed value. Cases 16a and 16b demonstrate both directions. A regression suite protects known examples. It cannot certify de-identification.
+**More rules eventually give smaller gains.** Regular expressions (regex) work well for predictable patterns. People can paste broken links, mix languages, omit quotes or join fields in countless ways. A broader rule may catch one missed secret and erase the next field. A narrower rule may do the opposite. Cases 10–12 show both risks.
 
-**Define the downstream JSON consumer contract first.** Agree on required fields, types, permitted values, null handling, useful context and which identifiers must never leave the source. For example, a routing service may need only severity and category counts. Omit ticket text entirely when that consumer does not need it. Independently validate outgoing JSON against the agreed schema.
+**Start with the downstream JSON consumer contract.** Decide what the receiving system needs, which fields it accepts and what must never leave the source. If a routing system needs only the priority, leave the ticket text out of its receipt. Validate the outgoing JSON against that agreed schema.
 
-**Production controls.** Combine field-level rules with named entity recognition (NER) and contextual detectors evaluated on representative, labeled examples. Measure misses and false positives separately by category. Route uncertain or malformed records through human review before release. Require approval at the export boundary when the contract demands it. The current app records a decision but permits downloads in every state. Its audit log is in memory, and downloaded files are unencrypted.
+For production, combine schema rules with contextual detectors such as named entity recognition (NER), which can identify names and places in sentences. Test on labeled examples and measure misses and false alarms separately. Require human-in-the-loop review for uncertain cases when the workflow calls for it.
+
+This demo records a review decision but permits export in every state. The audit log lives in memory. Downloads are unencrypted. A clean-looking result is not a privacy guarantee.
